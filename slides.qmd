@@ -1,0 +1,60 @@
+---
+title: "QueryOptimizer"
+subtitle: "Auditable, Evidence-Driven Optimization of Literature Search Strategies<br>ICIS 2026 Hackathon"
+author: "Karl Schnickmann, Sebastian Boell, Gerit Wagner"
+date: "December 13, 2026"
+date-format: long
+bibliography: references.bib
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    embed-resources: true
+    footer: "[github.com/k-schnickmann/query-optimizer](https://github.com/k-schnickmann/query-optimizer)"
+---
+
+## Problem statement
+
+**Low precision makes screening labor-intensive.**
+
+- Median search precision: **2.9\ %** [@Sampson2011].
+- **30+ records** screened per included study.
+- Guesswork: every plausible term goes in.
+- Edits go untested and undocumented.
+
+## How QueryOptimizer works
+
+![](figure_process.png){width="100%"}
+
+## Benefits, learnings, limitations {.smaller .compact}
+
+```{=html}
+<style>
+.reveal .slides section.compact p { margin: 0.5em 0 0; line-height: 1.15; }
+.reveal .slides section.compact ul { margin-top: 0.1em; }
+.reveal .slides section.compact li { line-height: 1.15; }
+</style>
+```
+
+**Benefits**
+
+- Up to 10× less screening
+- Evidence, not guesswork
+- Auditable trail
+
+**Demo learnings**
+
+- Precision 33\ % → 76\ %
+- Relevant papers 8 → 16
+- Bad edits blocked
+
+**Limitations**
+
+- Relevance based on abstracts
+- LLM labels need checks
+- Scopus only
+
+## References {.smaller}
+
+::: {#refs}
+:::
