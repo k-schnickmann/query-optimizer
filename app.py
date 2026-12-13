@@ -5,6 +5,7 @@ import os
 import re
 from html import escape
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import altair as alt
 import httpx
@@ -26,12 +27,9 @@ from term_evaluation import evaluate_terms
 
 ROOT = Path(__file__).parent
 GREEN = "#137761"
-st.set_page_config(page_title="QueryLens · Literature search", page_icon=":material/manage_search:",
-                   layout="wide", initial_sidebar_state="expanded")
-st.html(ROOT / "style.css")
 
 
-def settings() -> OptimizationConfig:
+def settings(*, hosted: bool = False) -> OptimizationConfig:
     defaults = OptimizationConfig()
     values = {}
     with st.expander("Advanced settings", icon=":material/tune:"):
@@ -52,8 +50,11 @@ def settings() -> OptimizationConfig:
             ("sample_size", "Search sample size", 1),
             ("expansion_sample_size", "Expansion sample size", 1),
         ]:
+            upper = 5000 if field.endswith("sample_size") else None
+            if hosted and field == "max_iterations":
+                upper = 5
             values[field] = st.number_input(
-                label, min_value=low, max_value=5000 if field.endswith("sample_size") else None,
+                label, min_value=low, max_value=upper,
                 value=getattr(defaults, field), step=1,
             )
     return OptimizationConfig(**values)
@@ -270,7 +271,9 @@ def final_report(run: OptimizationResult) -> None:
 
 def execute(query: BooleanQuery, screening: ScreeningConfig, config: OptimizationConfig,
             corpus: DemoCorpus | None, openai_key: str, scopus_key: str,
-            preview: bool) -> tuple[OptimizationResult, dict[str, pd.DataFrame]]:
+            preview: bool, *, hosted: bool = False) -> tuple[OptimizationResult, dict[str, pd.DataFrame]]:
+    if hosted and (corpus is None or corpus.use_openai or openai_key or scopus_key):
+        raise ValueError("The hosted demo only supports offline synthetic data.")
     rankings = {}
     live = st.empty()
 
@@ -290,14 +293,15 @@ def execute(query: BooleanQuery, screening: ScreeningConfig, config: Optimizatio
                 with st.container(border=True):
                     decision(run.history[-1])
 
-    async def start() -> OptimizationResult:
+    async def start(work_dir: Path) -> OptimizationResult:
         if corpus and not corpus.use_openai:
-            return await optimize_query(query, screening, config=config, demo=corpus, on_progress=update)
+            return await optimize_query(query, screening, config=config, demo=corpus,
+                                        work_dir=work_dir, on_progress=update)
         async with AsyncOpenAI(api_key=openai_key) as client:
             if corpus:
                 return await optimize_query(
                     query, screening, config=config, demo=corpus,
-                    openai_client=client, on_progress=update,
+                    openai_client=client, on_progress=update, work_dir=work_dir,
                 )
             with httpx.Client(headers={"X-ELS-APIKey": scopus_key.strip()}, timeout=30) as http:
                 return await optimize_query(
@@ -311,7 +315,12 @@ def execute(query: BooleanQuery, screening: ScreeningConfig, config: Optimizatio
                 live.info(f"Searching local papers and screening the initial sample with {screening.model}…")
             else:
                 live.info("Retrieving and screening the initial sample…")
-        return asyncio.run(start()), rankings
+        if hosted:
+            with TemporaryDirectory(prefix="querylens-") as directory:
+                run = asyncio.run(start(Path(directory)))
+                run.history_path = Path("optimization.json")
+                return run, rankings
+        return asyncio.run(start(Path("."))), rankings
     finally:
         live.empty()
 
@@ -332,7 +341,10 @@ def check_access(key: str) -> None:
         st.success("Scopus STANDARD and COMPLETE both succeeded.")
 
 
-def main() -> None:
+def main(*, hosted: bool = False) -> None:
+    st.set_page_config(page_title="QueryLens · Literature search", page_icon=":material/manage_search:",
+                       layout="wide", initial_sidebar_state="expanded")
+    st.html(ROOT / "style.css")
     with st.sidebar:
         st.html("""<div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" fill="none">
           <rect width="36" height="36" rx="10" fill="#146854"/>
@@ -340,8 +352,8 @@ def main() -> None:
           <path d="M22 22l6 6M12 16h8M16 12v8" stroke="white" stroke-linecap="round" stroke-width="2.4"/>
           </svg>QueryLens</div>""")
         st.subheader("Search configuration")
-        local = st.toggle("Demo mode", value=True)
-        local_openai = local and st.checkbox("Use live OpenAI", value=False)
+        local = hosted or st.toggle("Demo mode", value=True)
+        local_openai = local and not hosted and st.checkbox("Use live OpenAI", value=False)
         demo = DemoCorpus(use_openai=local_openai)
         offline = local and not local_openai
         if local_openai:
@@ -353,18 +365,21 @@ def main() -> None:
         mode = "local_openai" if local_openai else "demo" if offline else "live"
         question = st.text_area("Research question", demo.screening.research_question,
                                 key=mode+"-question", height=90, disabled=offline,
-                                help="Select Use live OpenAI to edit the question." if offline else None)
-        text = st.text_area("Initial Boolean query", demo.query, height=116, key=mode+"-query")
+                                help="Select Use live OpenAI to edit the question." if offline and not hosted else None)
+        text = st.text_area("Initial Boolean query", demo.query, height=116, key=mode+"-query",
+                            max_chars=500 if hosted else None)
         with st.expander("Screening criteria", icon=":material/filter_alt:"):
             include = st.text_area("Inclusion criteria", demo.screening.inclusion_criteria if local else "",
                                    key=mode+"-include", disabled=offline)
             exclude = st.text_area("Exclusion criteria", demo.screening.exclusion_criteria if local else "",
                                    key=mode+"-exclude", disabled=offline)
-            if offline:
+            if hosted:
+                st.caption("The cached decisions apply to this question and these criteria.")
+            if offline and not hosted:
                 st.caption("Select Use live OpenAI to edit the question and criteria.")
-        config = settings()
+        config = settings(hosted=hosted)
         openai_key = scopus_key = ""
-        if not offline:
+        if not hosted and not offline:
             openai_key = st.text_input("OpenAI API key", type="password",
                                       placeholder="Or set OPENAI_API_KEY").strip() or os.getenv("OPENAI_API_KEY", "")
         if not local:
@@ -394,14 +409,18 @@ def main() -> None:
             return
         try:
             st.session_state[mode] = execute(
-                query, screening, config, demo if local else None, openai_key.strip(), scopus_key, preview
+                query, screening, config, demo if local else None, openai_key.strip(), scopus_key,
+                preview, hosted=hosted,
             )
         except httpx.HTTPStatusError as exc:
             st.error(scopus_error_message(exc))
             st.caption("Use Check Scopus access in the sidebar to test the key independently.")
             return
         except (OpenAIError, httpx.HTTPError, ValueError, OSError):
-            st.error("Optimization could not finish. Check API access, network connectivity and local storage.")
+            if hosted:
+                st.error("The offline demo could not finish. Try the original query and settings.")
+            else:
+                st.error("Optimization could not finish. Check API access, network connectivity and local storage.")
             return
     if local_openai and mode not in st.session_state:
         st.title("Local data + OpenAI")

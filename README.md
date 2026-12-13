@@ -2,16 +2,24 @@
 
 WP1 turns editable concept groups into a Scopus search and saves a sample with its full match count. WP2 screens those records against a research question and estimates precision for the sample. WP3 evaluates existing terms and WP4 discovers alternative terms for the same concepts. WP5 runs these steps in a loop and records the evidence for each proposed edit. WP6 presents the workflow in Streamlit.
 
-## WP6 — Launch the dashboard
+## Public demo on Streamlit Community Cloud
+
+Deploy **`demo_app.py`** from the repository root. In [Streamlit Community Cloud](https://share.streamlit.io/), select **Create app**, choose the GitHub repository and branch containing this file, set the main file path to `demo_app.py`, and deploy. Leave secrets empty. Share the resulting public app URL. See the [deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy).
+
+This entry point always uses the bundled synthetic papers, cached labels and local synonym decisions. It has no API controls and ignores API credentials. Visitors can edit the query (up to 500 characters), change optimization settings (up to five iterations) and download reports. Each run uses a temporary directory that is removed when the run finishes. Download results before leaving the session.
+
+Preview it locally with `python -m streamlit run demo_app.py --server.address=127.0.0.1`. Run `python -m unittest tests.test_cloud -v` to check offline behavior.
+
+## WP6 — Launch the full dashboard locally
 
 After installing the requirements below, run the app from this directory.
 
 ```sh
 source .venv/bin/activate
-python -m streamlit run app.py
+python -m streamlit run app.py --server.address=127.0.0.1
 ```
 
-Open [QueryLens on localhost](http://127.0.0.1:8501). The project configuration binds the server to the local computer and disables Streamlit usage statistics.
+Open [QueryLens on localhost](http://127.0.0.1:8501). The address flag keeps the full dashboard on your computer. Keep API keys in local environment variables and out of Git. The project configuration disables Streamlit usage statistics.
 
 ### Offline walkthrough
 
