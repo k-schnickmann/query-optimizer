@@ -1,7 +1,7 @@
 ---
 title: "QueryOptimizer"
 subtitle: "Auditable, Evidence-Driven Optimization of Literature Search Strategies<br>ICIS 2026 Hackathon"
-author: "Karl Schnickmann, Sebastian Boell, Gerit Wagner, Ankur Jaiswal"
+author: "Karl Schnickmann, Sebastian Boell, Gerit Wagner, Ankur Jaiswal, Rahil Sharma"
 date: "December 13, 2026"
 date-format: long
 bibliography: references.bib
