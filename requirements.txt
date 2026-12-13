@@ -1,0 +1,8 @@
+httpx>=0.27,<1
+pydantic>=2.10,<3
+search-query==0.15.0
+openai>=3.0,<4
+pandas>=2.0,<4
+scikit-learn>=1.5,<2
+streamlit>=1.50,<2
+altair>=5,<7
