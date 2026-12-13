@@ -26,7 +26,7 @@ class CloudTests(unittest.TestCase):
         self.access = self.enterContext(patch("app.check_scopus_access", side_effect=AssertionError))
         self.llm = self.enterContext(patch("app.AsyncOpenAI", side_effect=AssertionError))
 
-    def test_public_preview_and_rerun_are_synthetic_only(self):
+    def test_public_demo_waits_for_start_and_is_synthetic_only(self):
         app = AppTest.from_file(str(APP), default_timeout=30).run()
         self.assertFalse(app.exception)
         self.assertFalse(app.toggle)
@@ -34,10 +34,15 @@ class CloudTests(unittest.TestCase):
         self.assertFalse(app.text_input)
         self.assertEqual([area.disabled for area in app.text_area], [True, False, True, True])
         self.assertEqual([b.label for b in app.button], ["Start optimization"])
+        self.assertNotIn("demo", app.session_state)
+        next(n for n in app.number_input if n.label == "Maximum iterations").set_value(1).run()
+        self.assertNotIn("demo", app.session_state)
+        self.assertFalse(app.get("download_button"))
         app.button[0].click().run()
         self.assertFalse(app.exception)
         result, _ = app.session_state["demo"]
         self.assertTrue(result.demo)
+        self.assertEqual(result.config.max_iterations, 1)
         self.assertFalse(result.local_openai)
         self.assertTrue(result.records)
         self.assertTrue(all(k.startswith("demo-") for k in result.records))
@@ -57,4 +62,4 @@ class CloudTests(unittest.TestCase):
             with self.subTest(corpus=corpus, key=key, scopus=scopus):
                 with self.assertRaisesRegex(ValueError, "offline synthetic"):
                     execute(parse_query(demo.query), demo.screening, OptimizationConfig(),
-                            corpus, key, scopus, preview=False, hosted=True)
+                            corpus, key, scopus, hosted=True)

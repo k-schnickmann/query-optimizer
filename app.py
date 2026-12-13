@@ -271,7 +271,7 @@ def final_report(run: OptimizationResult) -> None:
 
 def execute(query: BooleanQuery, screening: ScreeningConfig, config: OptimizationConfig,
             corpus: DemoCorpus | None, openai_key: str, scopus_key: str,
-            preview: bool, *, hosted: bool = False) -> tuple[OptimizationResult, dict[str, pd.DataFrame]]:
+            *, hosted: bool = False) -> tuple[OptimizationResult, dict[str, pd.DataFrame]]:
     if hosted and (corpus is None or corpus.use_openai or openai_key or scopus_key):
         raise ValueError("The hosted demo only supports offline synthetic data.")
     rankings = {}
@@ -280,7 +280,7 @@ def execute(query: BooleanQuery, screening: ScreeningConfig, config: Optimizatio
     def update(stage: str, run: OptimizationResult, candidates: pd.DataFrame | None) -> None:
         if candidates is not None:
             rankings[serialize_query(run.current_query)] = candidates
-        if preview or stage == "candidates":
+        if stage == "candidates":
             return
         with live.container():
             overview(run, running=True)
@@ -310,11 +310,10 @@ def execute(query: BooleanQuery, screening: ScreeningConfig, config: Optimizatio
                 )
 
     try:
-        if not preview:
-            if corpus and corpus.use_openai:
-                live.info(f"Searching local papers and screening the initial sample with {screening.model}…")
-            else:
-                live.info("Retrieving and screening the initial sample…")
+        if corpus and corpus.use_openai:
+            live.info(f"Searching local papers and screening the initial sample with {screening.model}…")
+        else:
+            live.info("Retrieving and screening the initial sample…")
         if hosted:
             with TemporaryDirectory(prefix="querylens-") as directory:
                 run = asyncio.run(start(Path(directory)))
@@ -392,8 +391,7 @@ def main(*, hosted: bool = False) -> None:
         ):
             check_access(scopus_key)
 
-    preview = offline and mode not in st.session_state and not start
-    if start or preview:
+    if start:
         if local_openai and not openai_key.strip():
             st.error("Enter your OpenAI API key or set OPENAI_API_KEY.")
             return
@@ -410,7 +408,7 @@ def main(*, hosted: bool = False) -> None:
         try:
             st.session_state[mode] = execute(
                 query, screening, config, demo if local else None, openai_key.strip(), scopus_key,
-                preview, hosted=hosted,
+                hosted=hosted,
             )
         except httpx.HTTPStatusError as exc:
             st.error(scopus_error_message(exc))
@@ -422,6 +420,13 @@ def main(*, hosted: bool = False) -> None:
             else:
                 st.error("Optimization could not finish. Check API access, network connectivity and local storage.")
             return
+        st.session_state[mode+"-last-query"] = text
+    if offline and mode not in st.session_state:
+        st.title("Optimize a Boolean search")
+        st.write(f"Explore how adding or removing terms affects precision across "
+                 f"{len(demo.publications)} synthetic publications with cached relevance decisions.")
+        st.info("Use the example query or edit it in the sidebar, then select **Start optimization**.")
+        return
     if local_openai and mode not in st.session_state:
         st.title("Local data + OpenAI")
         st.write("Search the synthetic papers locally. OpenAI will screen matching publications "
@@ -439,8 +444,6 @@ def main(*, hosted: bool = False) -> None:
                       or (exclude.strip() or None) != run.screening.exclusion_criteria
                       or text != st.session_state.get(mode+"-last-query", demo.query)):
         st.info("Showing the previous run. Start optimization to apply your changes.")
-    if start or preview:
-        st.session_state[mode+"-last-query"] = text
     overview(run)
     first, second, third = st.tabs(["Optimization progress", "Term analysis", "Final report"])
     with first:

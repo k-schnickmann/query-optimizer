@@ -42,14 +42,17 @@ class DashboardTests(unittest.TestCase):
 
     def test_demo_end_to_end_and_downloads(self):
         app = self.app
+        self.assertNotIn("demo", app.session_state)
+        self.assertFalse(app.tabs)
+        self.assertFalse((self.work / ".optimization").exists())
+        app.button[0].click().run()
+        self.assert_ok()
         self.assertEqual([tab.label for tab in app.tabs],
                          ["Optimization progress", "Term analysis", "Final report"])
         self.assertEqual(len(app.number_input), 10)
         self.assertEqual(len(app.get("vega_lite_chart")), 3)
         downloads = app.get("download_button")
         self.assertEqual([b.label for b in downloads], ["Download JSON", "Download CSV"])
-        app.button[0].click().run()
-        self.assert_ok()
         self.search.assert_not_called()
         self.llm.assert_not_called()
         run, rankings = app.session_state["demo"]
@@ -75,6 +78,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_inspection_and_changed_parameters_do_not_run_automatically(self):
         app = self.app
+        app.button[0].click().run()
         original, _ = app.session_state["demo"]
         app.selectbox[0].select(1).run()
         self.assert_ok()
@@ -165,6 +169,8 @@ class DashboardTests(unittest.TestCase):
         app.selectbox[0].select(0).run()
         self.assertEqual(self.llm.call_count, 31)
         app.checkbox[0].uncheck().run()
+        self.assertNotIn("demo", app.session_state)
+        app.button[0].click().run()
         self.assertTrue(app.session_state["demo"][0].records["demo-01"].classification.relevant)
         self.search.assert_not_called()
 
@@ -193,6 +199,8 @@ class DashboardTests(unittest.TestCase):
     def test_invalid_query_empty_results_and_no_credentials(self):
         app = self.app
         app.text_area(key="demo-query").set_value("invalid AND").run()
+        self.assert_ok()
+        self.assertNotIn("demo", app.session_state)
         app.button[0].click().run()
         self.assertIn("valid Boolean", app.error[0].value)
         app.text_area(key="demo-query").set_value("absentterm").run()
