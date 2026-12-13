@@ -1,0 +1,84 @@
+---
+title: "QueryLens: Auditable, Evidence-Driven Optimization of Literature Search Strategies"
+subtitle: "ICIS 2026 Hackathon — Insight Brief"
+author: "Karl Schnickmann, Sebastian Boell, Gerit Wagner"
+date: "December 13, 2026"
+format:
+  pdf:
+    documentclass: article
+    papersize: a4
+    fontsize: 10pt
+    geometry: [margin=2cm]
+    number-sections: false
+    colorlinks: true
+    include-in-header:
+      text: |
+        \usepackage{titling}
+        \setlength{\droptitle}{-2.5em}
+        \usepackage{enumitem}
+        \setlist{itemsep=1pt,topsep=2pt}
+---
+
+**Artifact:** [k-schnickmann/query-optimizer](https://github.com/k-schnickmann/query-optimizer)
+
+## Problem
+
+A literature review can't be better than its search. Relevant studies that the search strategy misses don't reach screening, and the screening step can't recover them. Researchers usually refine their search strategies by trial and error. They add a synonym, look at the hit count and scan a few titles. Neither hit counts nor impressions tell you whether a change brought in relevant work or just noise. These edits are rarely documented, so peers can't trace why the final search strategy looks the way it does. Peer review of search strategies (PRESS) is recommended, but there aren't enough information specialists to review every search. Chatbots can draft search queries, but they don't test them against a database.
+
+## The artifact
+
+QueryLens is a Streamlit application that improves a search strategy for Scopus **one edit at a time** and keeps a record of the evidence for each edit. The researcher supplies a research question, optional inclusion and exclusion criteria, and an initial query made of concept groups (`(A OR B) AND (C OR D) NOT E`). Each iteration runs these steps.
+
+1. **Search (WP1).** The query is converted to Scopus syntax (`TITLE-ABS-KEY`) and executed. QueryLens saves the full hit count and a sample of records.
+2. **Screen (WP2).** An LLM (OpenAI, structured outputs) classifies each title and abstract against the question and criteria and gives a short reason. The relevant share of the sample estimates precision.
+3. **Diagnose existing terms (WP3).** A local matcher re-runs the query on the labelled sample. For each term it calculates precision and the number of relevant and irrelevant records that would be lost only if that term were removed.
+4. **Discover new terms (WP4).** It ranks the 1- to 3-word phrases that occur often in relevant records and rarely in irrelevant ones. The LLM checks the top 20 for whether each is a true synonym and assigns it to a concept group. Only the terms and the question are sent, never the records.
+5. **Decide (WP5).** The optimizer proposes one **reduction** or **expansion** and accepts it only if explicit thresholds are met:
+   - **Reduction:** precision rises by $\geq$ 5 pp, and $\geq$ 95 % of *all* known relevant records still match.
+   - **Expansion:** QueryLens retrieves the difference set `expanded AND NOT current`. The added records must have $\geq$ 20 % marginal precision and include $\geq$ 3 newly discovered relevant papers. Their hit-weighted precision, combined with the current set, must also meet the target.
+6. **Report (WP6).** The dashboard shows each proposal, metric and decision. Reports download as JSON (complete run, including records and screening labels) and CSV (proposals and metrics).
+
+The run stops when it reaches the iteration limit, the screening budget (default 500 distinct records) or three consecutive rejections, or when no candidates remain.
+
+## Demonstration
+
+The bundled demo answers *"How does remote work affect employee wellbeing?"* using 36 synthetic publications with cached labels. It runs fully offline. The starting query is `("remote work" OR telework OR digital) AND (wellbeing OR stress)`.
+
+```{=latex}
+\begin{center}
+\begin{tabular}{llll}
+\hline
+Step & Proposal & Decision & Relevant / classified \\
+\hline
+Start & --- & --- & 8 / 24 (33\,\%) \\
+1 & remove \emph{digital} & accepted & 8 / 12 (67\,\%) \\
+2 & add \emph{telecommuting} & accepted & 13 / 18 (72\,\%) \\
+3 & add \emph{wellness} & accepted & 16 / 21 (76\,\%) \\
+4 & add \emph{job strain}; remove \emph{stress}; remove \emph{remote work} & all rejected & --- \\
+\hline
+\end{tabular}
+\end{center}
+```
+
+The run stopped after three consecutive rejections. Precision rose from 33 % to 76 %, and the number of relevant papers retrieved doubled from 8 to 16. The rejection of *job strain* shows the guardrail working. It would have added a relevant paper, but one new paper doesn't justify broadening the search strategy. All three proposed removals in the last steps were blocked because they would have lost known relevant work.
+
+## What it does well
+
+- **Evidence over intuition.** Each change is tested against retrieved and screened records, not suggested from model memory. Hit counts are never treated as evidence of quality.
+- **Human-readable, auditable decisions.** One edit per iteration, with explicit thresholds and a recorded reason for every acceptance *and* rejection. Every run is saved with its query versions, sample IDs and labels, so it can be reloaded and inspected.
+- **Constrained use of AI.** The LLM classifies records and judges whether a term is a synonym. Deterministic, transparent rules make the decisions. Tried terms are locked, so the optimizer can't oscillate.
+- **Practical and cost-aware.** Caching makes reruns free and reproducible, and a hard screening budget caps API spending. The test suite (72 tests) runs offline against mocked Scopus and OpenAI responses.
+
+## Where it falls short
+
+- **Recall is unknown.** QueryLens tracks proxies (new relevant discoveries, retention of known relevant records), but the true set of relevant papers is unknown. Benchmarking against a gold-standard set of known studies is the obvious next step.
+- **LLM labels are estimates.** Screening errors flow into every metric. Researchers should check a subset of labels against human judgments before trusting the recommendations.
+- **Samples aren't random.** Scopus returns records in its own order. The local matcher doesn't apply Scopus lemmatization, so local estimates can differ from what Scopus would return.
+- **Limited query syntax.** It supports AND-linked OR groups and single-term exclusions only. Field codes, proximity operators and nested sub-expressions aren't supported, and Scopus is the only live database.
+- **Greedy search.** The optimizer considers single edits only, so the thresholds shape the result. The defaults are reasonable but not calibrated.
+
+## Implications for rigor and transparency
+
+Search strategy development is usually tacit. QueryLens turns it into a **documented sequence of decisions that can be tested**. The exported history can go into a review protocol or appendix so reviewers can see which terms were tried, which were rejected and why. This supports PRISMA-S-style reporting. The design keeps the researcher in charge. QueryLens proposes, measures and records changes, but it doesn't decide what counts as relevant. That comes from the research question and criteria. QueryLens also states its limits, such as unknown recall and model-based labels, so its output supports a researcher's judgment without replacing it.
+
+**Next steps:** recall checks using seed papers, human-in-the-loop correction of labels, more databases (Web of Science, PubMed), and an evaluation against searches designed by information specialists.
