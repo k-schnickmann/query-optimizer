@@ -48,6 +48,9 @@ format:
 - Relevant papers 8 → 16
 - Bad edits blocked
 
+**Interface**
+- ![Interface](img.png)
+
 **Limitations**
 
 - Relevance based on abstracts
